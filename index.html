@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NightCam Pro" />
+  <title>NightCam Pro v10.1 — Crash-Proof Camcorder Engine</title>
+  <style>
+    :root {
+      --glass-bg: rgba(14, 18, 22, 0.62);
+      --glass-strong: rgba(12, 16, 20, 0.84);
+      --glass-border: rgba(255, 255, 255, 0.13);
+      --text: #e6edf3;
+      --muted: rgba(230, 237, 243, 0.62);
+      --accent: #3fb950;
+      --accent-soft: rgba(63, 185, 80, 0.24);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.28);
+      --auto-blue: #58a6ff;
+      --auto-soft: rgba(88, 166, 255, 0.24);
+      --amber: #d29922;
+      --screen-glow: rgba(220, 15, 15, 0);
+      --screen-glow-size: 0px;
+    }
+    body.stealth-ui {
+      --glass-bg: rgba(22, 3, 3, 0.68);
+      --glass-strong: rgba(24, 3, 3, 0.88);
+      --glass-border: rgba(255, 77, 77, 0.26);
+      --text: #ff5555;
+      --muted: rgba(255, 85, 85, 0.6);
+      --accent: #ff4444;
+      --accent-soft: rgba(255, 50, 50, 0.28);
+      --red: #ff3333;
+      --red-soft: rgba(255, 40, 40, 0.34);
+      --auto-blue: #ff5555;
+      --auto-soft: rgba(255, 50, 50, 0.24);
+    }
+    body.stealth-ui input[type="range"] { accent-color: #ff4444; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #000; color: var(--text); overflow: hidden; user-select: none;
+    }
+    .viewfinder {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; background: #000;
+    }
+    canvas#canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+    video { display: none; }
+    .screen-illuminator-border {
+      position: fixed; inset: 0; pointer-events: none; z-index: 4;
+      border: var(--screen-glow-size) solid var(--screen-glow);
+      transition: border-color 0.15s, border-width 0.15s;
+    }
+
+    /* Top Camcorder HUD */
+    .hud-top {
+      position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
+    }
+    .telemetry-stack { display: flex; flex-direction: column; gap: 4px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border); border-radius: 999px;
+      padding: 4px 10px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.4px;
+      width: fit-content;
+    }
+    .rec-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+    }
+    .rec-dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .telemetry-line {
+      font-size: 0.66rem; color: rgba(255,255,255,0.86);
+      text-shadow: 0 1px 4px #000, 0 0 8px #000;
+      font-variant-numeric: tabular-nums; letter-spacing: 0.25px;
+    }
+    body.stealth-ui .telemetry-line { color: rgba(255, 85, 85, 0.88); }
+    canvas#histCanvas {
+      width: 84px; height: 34px; border-radius: 8px;
+      background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+    }
+
+    /* Center Minimal Reticle */
+    .reticle-wrap {
+      position: fixed; top: 47%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px;
+      z-index: 8;
+    }
+    .reticle-ring {
+      width: 30px; height: 30px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+      position: relative;
+    }
+    body.stealth-ui .reticle-ring { border-color: rgba(255, 75, 75, 0.42); }
+    .reticle-ring::before, .reticle-ring::after {
+      content: ""; position: absolute; background: rgba(255, 255, 255, 0.42);
+    }
+    body.stealth-ui .reticle-ring::before,
+    body.stealth-ui .reticle-ring::after { background: rgba(255, 75, 75, 0.48); }
+    .reticle-ring::before { width: 1px; height: 8px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .reticle-ring::after { width: 8px; height: 1px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .reticle-readout {
+      font-size: 0.61rem; color: var(--text);
+      background: var(--glass-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      padding: 2px 7px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    }
+
+    /* Bottom Unified Frosted-Glass Camcorder Dock */
+    .bottom-dock {
+      position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 15;
+      pointer-events: none;
+    }
+    .zoom-pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--glass-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border); border-radius: 999px; padding: 3px;
+    }
+    .zoom-chip {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      border-radius: 999px; padding: 4px 10px; font-size: 0.68rem; font-weight: 700;
+      cursor: pointer; transition: 0.15s;
+    }
+    .zoom-chip.active {
+      background: rgba(255, 255, 255, 0.14); color: var(--text);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    body.stealth-ui .zoom-chip.active {
+      background: var(--accent-soft); border-color: var(--glass-border); color: var(--text);
+    }
+
+    .action-dock {
+      pointer-events: auto; width: 100%; max-width: 440px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+      background: var(--glass-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border); border-radius: 18px; padding: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .dock-btn {
+      background: rgba(255, 255, 255, 0.04); color: var(--text);
+      border: 1px solid transparent; border-radius: 12px;
+      padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 0.63rem; font-weight: 700; letter-spacing: 0.35px;
+      cursor: pointer; transition: 0.15s;
+    }
+    .dock-btn:active { transform: scale(0.95); }
+    .dock-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .dock-btn.live-on {
+      background: var(--accent-soft); border-color: rgba(63, 185, 80, 0.45); color: var(--accent);
+    }
+    .dock-btn.flash-on {
+      background: var(--red-soft); border-color: rgba(248, 81, 73, 0.5); color: var(--red);
+    }
+    .dock-btn.menu-open {
+      background: var(--auto-soft); border-color: rgba(88, 166, 255, 0.45); color: var(--auto-blue);
+    }
+
+    /* Camcorder OSD Overlay Menu */
+    .osd-menu {
+      position: fixed; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
+      left: 12px; right: 12px; max-width: 440px; margin: 0 auto;
+      background: var(--glass-strong); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border); border-radius: 18px;
+      padding: 12px; z-index: 20; display: none; flex-direction: column; gap: 10px;
+      max-height: 55vh; overflow-y: auto; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    .osd-menu.open { display: flex; }
+    .osd-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--glass-border); padding-bottom: 7px;
+    }
+    .osd-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.8px; color: var(--muted); }
+    .osd-close {
+      background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border);
+      color: var(--text); border-radius: 8px; padding: 3px 9px; font-size: 0.68rem; font-weight: 700; cursor: pointer;
+    }
+    .osd-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .tab-btn {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border);
+      color: var(--muted); border-radius: 9px; padding: 6px 4px; font-size: 0.66rem; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: rgba(255,255,255,0.14); color: var(--text); border-color: rgba(255,255,255,0.28); }
+    body.stealth-ui .tab-btn.active { background: var(--accent-soft); color: var(--text); }
+
+    .tab-pane { display: none; flex-direction: column; gap: 8px; }
+    .tab-pane.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .opt-btn {
+      background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+      color: var(--text); border-radius: 10px; padding: 8px 6px;
+      font-size: 0.71rem; font-weight: 600; cursor: pointer;
+    }
+    .opt-btn.active { background: var(--accent-soft); border-color: rgba(63, 185, 80, 0.5); color: var(--accent); }
+    .opt-btn.auto-on { background: var(--auto-soft); border-color: rgba(88, 166, 255, 0.5); color: var(--auto-blue); }
+    .opt-btn.turbo-on { background: rgba(210, 153, 34, 0.28); border-color: rgba(210, 153, 34, 0.55); color: #f0b72f; }
+
+    .slider-row {
+      display: grid; grid-template-columns: 112px 1fr 44px; align-items: center; gap: 8px;
+      font-size: 0.71rem;
+    }
+    .slider-row span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .osd-note { font-size: 0.65rem; color: var(--muted); text-align: center; line-height: 1.3; }
+  </style>
+</head>
+<body>
+
+  <div class="viewfinder">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+  </div>
+  <div class="screen-illuminator-border" id="screenGlowBorder"></div>
+
+  <!-- Top Camcorder Telemetry HUD -->
+  <div class="hud-top">
+    <div class="telemetry-stack">
+      <div class="status-pill">
+        <span class="rec-dot" id="recDot"></span>
+        <span id="statusText">STANDBY · 0 FPS</span>
+      </div>
+      <div class="telemetry-line" id="hudLine1">STACK 0/10 · RAW -- -> OUT --</div>
+      <div class="telemetry-line" id="hudLine2">DIST -- · FLASH OFF · CH: RED-ONLY</div>
+    </div>
+    <canvas id="histCanvas" width="84" height="34"></canvas>
+  </div>
+
+  <!-- Center Minimal Scope Reticle -->
+  <div class="reticle-wrap">
+    <div class="reticle-ring"></div>
+    <div class="reticle-readout" id="reticleReadout">SPOT -- (1.0x)</div>
+  </div>
+
+  <!-- Camcorder Overlay Menu (OSD) -->
+  <div class="osd-menu" id="osdMenu">
+    <div class="osd-header">
+      <span class="osd-title">CAMCORDER MENU · NIGHTCAM v10.1</span>
+      <button class="osd-close" id="btnCloseMenu">DONE</button>
+    </div>
+
+    <div class="osd-tabs">
+      <button class="tab-btn active" data-tab="tabAuto">AUTO / FLASH</button>
+      <button class="tab-btn" data-tab="tabExp">EXPOSURE</button>
+      <button class="tab-btn" data-tab="tabHud">HUD / VIEW</button>
+      <button class="tab-btn" data-tab="tabSensor">SENSOR</button>
+    </div>
+
+    <!-- Tab 1: Auto & Flash -->
+    <div class="tab-pane active" id="tabAuto">
+      <div class="grid-2">
+        <button class="opt-btn auto-on" id="btnAutoLight">Light: AUTO</button>
+        <button class="opt-btn auto-on" id="btnAutoFlash">Flash: AUTO</button>
+        <button class="opt-btn active" id="btnRedCh">Red-Only Signal</button>
+        <button class="opt-btn" id="btnLocalHdr">Local HDR: Off</button>
+      </div>
+      <div class="slider-row">
+        <span>Auto Target</span>
+        <input type="range" id="targetLuma" min="35" max="140" step="5" value="80" />
+        <span id="valTargetLuma">80</span>
+      </div>
+      <div class="slider-row">
+        <span>Close Cutoff</span>
+        <input type="range" id="proxCutoff" min="60" max="220" step="5" value="145" />
+        <span id="valProxCutoff">145</span>
+      </div>
+      <div class="slider-row">
+        <span>Screen Glow</span>
+        <input type="range" id="screenGlow" min="0" max="100" step="5" value="0" />
+        <span id="valScreenGlow">0%</span>
+      </div>
+    </div>
+
+    <!-- Tab 2: Exposure & Stacking -->
+    <div class="tab-pane" id="tabExp">
+      <div class="slider-row">
+        <span>Light Sum</span>
+        <input type="range" id="lightSum" min="1" max="16" step="1" value="10" />
+        <span id="valLightSum">10 fr</span>
+      </div>
+      <div class="slider-row">
+        <span>Motion Reset</span>
+        <input type="range" id="motionReset" min="5" max="100" step="5" value="35" />
+        <span id="valMotion">35</span>
+      </div>
+      <div class="slider-row">
+        <span>Shadow Gamma</span>
+        <input type="range" id="gamma" min="1.0" max="4.5" step="0.1" value="2.3" />
+        <span id="valGamma">2.3x</span>
+      </div>
+      <div class="slider-row">
+        <span>Signal Gain</span>
+        <input type="range" id="gain" min="1.0" max="12.0" step="0.2" value="3.5" />
+        <span id="valGain">3.5x</span>
+      </div>
+      <div class="slider-row">
+        <span>Wall Tamer</span>
+        <input type="range" id="wallTamer" min="0" max="100" step="5" value="65" />
+        <span id="valWallTamer">65%</span>
+      </div>
+    </div>
+
+    <!-- Tab 3: HUD, Palettes & View -->
+    <div class="tab-pane" id="tabHud">
+      <div class="grid-4">
+        <button class="opt-btn pal-btn active" data-mode="mono">B&W</button>
+        <button class="opt-btn pal-btn" data-mode="green">NV Green</button>
+        <button class="opt-btn pal-btn" data-mode="red">Red</button>
+        <button class="opt-btn pal-btn" data-mode="color">Color</button>
+      </div>
+      <div class="grid-2">
+        <button class="opt-btn" id="btnStealthUi">Stealth Red UI: Off</button>
+        <button class="opt-btn" id="btnEdge">Edge Assist: Off</button>
+        <button class="opt-btn" id="btnSweep">Scan Sweep: Off</button>
+        <button class="opt-btn active" id="btnHist">Histogram: ON</button>
+      </div>
+    </div>
+
+    <!-- Tab 4: Hardware Sensor & Performance -->
+    <div class="tab-pane" id="tabSensor">
+      <div class="grid-2">
+        <button class="opt-btn" id="btnTurbo">Ultra Turbo: Off</button>
+        <button class="opt-btn" id="btnReset">Reset Defaults</button>
+      </div>
+      <div class="slider-row">
+        <span>HW Exposure</span>
+        <input type="range" id="hwExposure" min="-2" max="2" step="0.25" value="0" />
+        <span id="valExposure">0.0</span>
+      </div>
+      <div class="slider-row">
+        <span>HW Shutter</span>
+        <input type="range" id="hwShutter" min="0" max="100" step="10" value="0" />
+        <span id="valShutter">Auto</span>
+      </div>
+      <div class="slider-row">
+        <span>HW ISO</span>
+        <input type="range" id="hwIso" min="0" max="3200" step="100" value="0" />
+        <span id="valIso">Auto</span>
+      </div>
+      <div class="osd-note" id="hwSupportNote">
+        All buttons hardened against iOS Safari camera stream resets.
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Bottom Frosted-Glass Camcorder Dock -->
+  <div class="bottom-dock">
+    <div class="zoom-pill">
+      <button class="zoom-chip active" data-zoom="1.0">1.0x</button>
+      <button class="zoom-chip" data-zoom="1.5">1.5x</button>
+      <button class="zoom-chip" data-zoom="2.0">2.0x</button>
+      <button class="zoom-chip" data-zoom="3.0">3.0x</button>
+      <button class="zoom-chip" data-zoom="4.0">4.0x</button>
+    </div>
+
+    <div class="action-dock">
+      <button class="dock-btn" id="btnStart">
+        <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span id="lblStart">START</span>
+      </button>
+      <button class="dock-btn" id="btnFlash">
+        <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        <span id="lblFlash">FLASH</span>
+      </button>
+      <button class="dock-btn" id="btnSnap">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
+        <span>SNAP</span>
+      </button>
+      <button class="dock-btn" id="btnFlip">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
+        <span>FLIP</span>
+      </button>
+      <button class="dock-btn" id="btnMenu">
+        <svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        <span>MENU</span>
+      </button>
+    </div>
+  </div>
+
+<script>
+  const STORAGE_KEY = 'nightcam_pro_v10_1_state';
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
+  const histCanvas = document.getElementById('histCanvas');
+  const histCtx = histCanvas.getContext('2d');
+
+  const recDot = document.getElementById('recDot');
+  const statusText = document.getElementById('statusText');
+  const hudLine1 = document.getElementById('hudLine1');
+  const hudLine2 = document.getElementById('hudLine2');
+  const reticleReadout = document.getElementById('reticleReadout');
+  const hwSupportNote = document.getElementById('hwSupportNote');
+  const osdMenu = document.getElementById('osdMenu');
+
+  let stream = null;
+  let videoTrack = null;
+  let running = false;
+  let cameraBusy = false; // Lock to prevent overlapping async camera calls from freezing Safari
+  let facingMode = 'environment';
+
+  let autoLight = true;
+  let autoFlash = true;
+  let flashOn = false;
+  let lastTorchToggleTime = 0;
+
+  let localHdr = false;
+  let stealthUi = false;
+  let redOnly = true;
+  let edgeAssist = false;
+  let scanSweep = false;
+  let sweepPhase = 0;
+  let ultraTurbo = false;
+  let showHistogram = true;
+  let paletteMode = 'mono';
+  let digitalZoom = 1.0;
+
+  let accumBuffer = null;
+  let lumaFrame = null;
+  let stackedCount = 0;
+  let lastFrameTime = performance.now();
+  let smoothFps = 30;
+  let lastHistTime = 0;
+
+  const histBins = new Uint32Array(32);
+  const toneLUT = new Uint8Array(256);
+  const sampleBuf = new Float32Array(12000);
+
+  const blurCanvas = document.createElement('canvas');
+  const blurCtx = blurCanvas.getContext('2d', { willReadFrequently: true });
+  const blurSrcCanvas = document.createElement('canvas');
+  const blurSrcCtx = blurSrcCanvas.getContext('2d');
+
+  const offCanvas = document.createElement('canvas');
+  const offCtx = offCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+
+  const sliders = {
+    targetLuma: document.getElementById('targetLuma'),
+    proxCutoff: document.getElementById('proxCutoff'),
+    screenGlow: document.getElementById('screenGlow'),
+    lightSum: document.getElementById('lightSum'),
+    motionReset: document.getElementById('motionReset'),
+    gamma: document.getElementById('gamma'),
+    gain: document.getElementById('gain'),
+    wallTamer: document.getElementById('wallTamer'),
+    hwExposure: document.getElementById('hwExposure'),
+    hwShutter: document.getElementById('hwShutter'),
+    hwIso: document.getElementById('hwIso'),
+  };
+
+  function saveSettings() {
+    const state = {
+      autoLight, autoFlash, localHdr, stealthUi, redOnly, edgeAssist, ultraTurbo, showHistogram, paletteMode, digitalZoom,
+      targetLuma: sliders.targetLuma.value,
+      proxCutoff: sliders.proxCutoff.value,
+      screenGlow: sliders.screenGlow.value,
+      lightSum: sliders.lightSum.value,
+      motionReset: sliders.motionReset.value,
+      gamma: sliders.gamma.value,
+      gain: sliders.gain.value,
+      wallTamer: sliders.wallTamer.value,
+      hwExposure: sliders.hwExposure.value,
+      hwShutter: sliders.hwShutter.value,
+      hwIso: sliders.hwIso.value,
+    };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (typeof s.autoLight === 'boolean') autoLight = s.autoLight;
+      if (typeof s.autoFlash === 'boolean') autoFlash = s.autoFlash;
+      if (typeof s.localHdr === 'boolean') localHdr = s.localHdr;
+      if (typeof s.stealthUi === 'boolean') stealthUi = s.stealthUi;
+      if (typeof s.redOnly === 'boolean') redOnly = s.redOnly;
+      if (typeof s.edgeAssist === 'boolean') edgeAssist = s.edgeAssist;
+      if (typeof s.ultraTurbo === 'boolean') ultraTurbo = s.ultraTurbo;
+      if (typeof s.showHistogram === 'boolean') showHistogram = s.showHistogram;
+      if (s.paletteMode) paletteMode = s.paletteMode;
+      if (s.digitalZoom) digitalZoom = Number(s.digitalZoom);
+
+      Object.keys(sliders).forEach(k => {
+        if (s[k] !== undefined) sliders[k].value = s[k];
+      });
+    } catch {}
+  }
+
+  function syncSliderLabels() {
+    document.getElementById('valTargetLuma').textContent = sliders.targetLuma.value;
+    document.getElementById('valProxCutoff').textContent = sliders.proxCutoff.value;
+    document.getElementById('valScreenGlow').textContent = sliders.screenGlow.value + '%';
+    document.getElementById('valLightSum').textContent = sliders.lightSum.value + ' fr';
+    document.getElementById('valMotion').textContent = sliders.motionReset.value;
+    document.getElementById('valGamma').textContent = Number(sliders.gamma.value).toFixed(1) + 'x';
+    document.getElementById('valGain').textContent = Number(sliders.gain.value).toFixed(1) + 'x';
+    document.getElementById('valWallTamer').textContent = sliders.wallTamer.value + '%';
+    document.getElementById('valExposure').textContent = Number(sliders.hwExposure.value).toFixed(1);
+    const sh = Number(sliders.hwShutter.value);
+    document.getElementById('valShutter').textContent = sh === 0 ? 'Auto' : sh + 'ms';
+    const iso = Number(sliders.hwIso.value);
+    document.getElementById('valIso').textContent = iso === 0 ? 'Auto' : iso;
+  }
+
+  function updateScreenGlow() {
+    const pct = Number(sliders.screenGlow.value) / 100;
+    const borderPx = Math.round(pct * 24);
+    const alpha = (pct * 0.85).toFixed(2);
+    document.documentElement.style.setProperty('--screen-glow-size', borderPx + 'px');
+    document.documentElement.style.setProperty('--screen-glow', `rgba(220, 15, 15, ${alpha})`);
+  }
+
+  function applyAllButtonStates() {
+    const bAutoL = document.getElementById('btnAutoLight');
+    bAutoL.textContent = autoLight ? 'Light: AUTO' : 'Light: Manual';
+    bAutoL.classList.toggle('auto-on', autoLight);
+
+    const bAutoF = document.getElementById('btnAutoFlash');
+    bAutoF.textContent = autoFlash ? 'Flash: AUTO' : 'Flash: Manual';
+    bAutoF.classList.toggle('auto-on', autoFlash);
+
+    const bRed = document.getElementById('btnRedCh');
+    bRed.textContent = redOnly ? 'Red-Only: ON' : 'Red-Only: Off';
+    bRed.classList.toggle('active', redOnly);
+
+    const bHdr = document.getElementById('btnLocalHdr');
+    bHdr.textContent = localHdr ? 'Local HDR: ON' : 'Local HDR: Off';
+    bHdr.classList.toggle('active', localHdr);
+
+    document.body.classList.toggle('stealth-ui', stealthUi);
+    const bStealth = document.getElementById('btnStealthUi');
+    bStealth.textContent = stealthUi ? 'Stealth Red UI: ON' : 'Stealth Red UI: Off';
+    bStealth.classList.toggle('active', stealthUi);
+
+    const bEdge = document.getElementById('btnEdge');
+    bEdge.textContent = edgeAssist ? 'Edge Assist: ON' : 'Edge Assist: Off';
+    bEdge.classList.toggle('active', edgeAssist);
+
+    const bSweep = document.getElementById('btnSweep');
+    bSweep.textContent = scanSweep ? 'Scan Sweep: ON' : 'Scan Sweep: Off';
+    bSweep.classList.toggle('active', scanSweep);
+
+    const bTurbo = document.getElementById('btnTurbo');
+    bTurbo.textContent = ultraTurbo ? 'Ultra Turbo: ON' : 'Ultra Turbo: Off';
+    bTurbo.classList.toggle('turbo-on', ultraTurbo);
+
+    const bHist = document.getElementById('btnHist');
+    bHist.textContent = showHistogram ? 'Histogram: ON' : 'Histogram: Off';
+    bHist.classList.toggle('active', showHistogram);
+    histCanvas.style.display = showHistogram ? 'block' : 'none';
+
+    document.querySelectorAll('.pal-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === paletteMode);
+    });
+    document.querySelectorAll('.zoom-chip').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.zoom) - digitalZoom) < 0.05);
+    });
+
+    updateScreenGlow();
+    syncSliderLabels();
+  }
+
+  // Menu Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    };
+  });
+
+  document.getElementById('btnMenu').onclick = () => {
+    const open = osdMenu.classList.toggle('open');
+    document.getElementById('btnMenu').classList.toggle('menu-open', open);
+  };
+  document.getElementById('btnCloseMenu').onclick = () => {
+    osdMenu.classList.remove('open');
+    document.getElementById('btnMenu').classList.remove('menu-open');
+  };
+
+  // Zoom Chips: Purely digital matrix zoom! NEVER calls applyConstraints on zoom (prevents iOS Safari camera freeze!)
+  document.querySelectorAll('.zoom-chip').forEach(chip => {
+    chip.onclick = () => {
+      digitalZoom = Number(chip.dataset.zoom);
+      applyAllButtonStates();
+      saveSettings();
+    };
+  });
+
+  // Sliders
+  Object.keys(sliders).forEach(k => {
+    sliders[k].oninput = () => {
+      if (k === 'screenGlow') updateScreenGlow();
+      syncSliderLabels();
+      if (k === 'hwExposure' || k === 'hwShutter' || k === 'hwIso') {
+        applyHardwareSensorOverrides();
+      }
+      saveSettings();
+    };
+  });
+
+  document.getElementById('btnStart').onclick = async () => {
+    if (cameraBusy) return;
+    if (running) stopCamera();
+    else await startCamera();
+  };
+
+  document.getElementById('btnAutoLight').onclick = () => {
+    autoLight = !autoLight;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnAutoFlash').onclick = () => {
+    autoFlash = !autoFlash;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnFlash').onclick = async () => {
+    if (!videoTrack || !running) return;
+    autoFlash = false;
+    applyAllButtonStates();
+    saveSettings();
+    await setTorchState(!flashOn);
+  };
+
+  document.getElementById('btnRedCh').onclick = () => {
+    redOnly = !redOnly;
+    stackedCount = 0; // Flush buffer immediately so user sees instant channel change
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnLocalHdr').onclick = () => {
+    localHdr = !localHdr;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnStealthUi').onclick = () => {
+    stealthUi = !stealthUi;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnEdge').onclick = () => {
+    edgeAssist = !edgeAssist;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnSweep').onclick = () => {
+    scanSweep = !scanSweep;
+    applyAllButtonStates();
+  };
+
+  document.getElementById('btnHist').onclick = () => {
+    showHistogram = !showHistogram;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  document.getElementById('btnTurbo').onclick = () => {
+    ultraTurbo = !ultraTurbo;
+    stackedCount = 0;
+    applyAllButtonStates();
+    saveSettings();
+  };
+
+  // Safe Lens Flip: Stops existing stream, waits 120ms for iOS hardware release, then opens other lens
+  document.getElementById('btnFlip').onclick = async () => {
+    if (cameraBusy) return;
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    if (running) {
+      stopCamera();
+      await new Promise(r => setTimeout(r, 120));
+      await startCamera();
+    }
+  };
+
+  // Safe Snapshot: Uses toBlob instead of synchronous toDataURL (prevents main-thread freeze on iPhone!)
+  document.getElementById('btnSnap').onclick = () => {
+    if (!running || canvas.width === 0) return;
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = `nightcam-${Date.now()}.png`;
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }, 'image/png');
+    } catch {}
+  };
+
+  document.getElementById('btnReset').onclick = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    autoLight = true; autoFlash = true; localHdr = false; stealthUi = false; redOnly = true;
+    edgeAssist = false; scanSweep = false; ultraTurbo = false; showHistogram = true;
+    paletteMode = 'mono'; digitalZoom = 1.0;
+    sliders.targetLuma.value = 80; sliders.proxCutoff.value = 145; sliders.screenGlow.value = 0;
+    sliders.lightSum.value = 10; sliders.motionReset.value = 35;
+    sliders.gamma.value = 2.3; sliders.gain.value = 3.5; sliders.wallTamer.value = 65;
+    sliders.hwExposure.value = 0; sliders.hwShutter.value = 0; sliders.hwIso.value = 0;
+    stackedCount = 0;
+    applyAllButtonStates();
+    applyHardwareSensorOverrides();
+  };
+
+  document.querySelectorAll('.pal-btn').forEach(btn => {
+    btn.onclick = () => {
+      paletteMode = btn.dataset.mode;
+      applyAllButtonStates();
+      saveSettings();
+    };
+  });
+
+  function updateFlashUi() {
+    const btn = document.getElementById('btnFlash');
+    const lbl = document.getElementById('lblFlash');
+    btn.classList.toggle('flash-on', flashOn);
+    lbl.textContent = flashOn ? 'FLASH ON' : 'FLASH';
+  }
+
+  async function setTorchState(turnOn) {
+    if (!videoTrack || !running) return;
+    let caps = {};
+    try { caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {}; } catch {}
+    if (!caps.torch) {
+      flashOn = false;
+      updateFlashUi();
+      return;
+    }
+    if (flashOn === turnOn) return;
+    try {
+      await videoTrack.applyConstraints({ advanced: [{ torch: turnOn }] });
+      flashOn = turnOn;
+      updateFlashUi();
+    } catch {}
+  }
+
+  // Only applies explicit user overrides from the SENSOR tab (never touches zoom or focus on iOS)
+  async function applyHardwareSensorOverrides() {
+    if (!videoTrack || !running) return;
+    let caps = {};
+    try { caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {}; } catch {}
+    const adv = {};
+
+    const exp = Number(sliders.hwExposure.value);
+    if (caps.exposureCompensation && exp !== 0) {
+      adv.exposureCompensation = Math.max(caps.exposureCompensation.min, Math.min(caps.exposureCompensation.max, exp));
+    }
+    const shutter = Number(sliders.hwShutter.value);
+    if (caps.exposureTime && shutter > 0) {
+      adv.exposureMode = 'manual';
+      adv.exposureTime = Math.max(caps.exposureTime.min, Math.min(caps.exposureTime.max, shutter * 10));
+    }
+    const iso = Number(sliders.hwIso.value);
+    if (caps.iso && iso > 0) {
+      adv.iso = Math.max(caps.iso.min, Math.min(caps.iso.max, iso));
+    }
+    if (Object.keys(adv).length > 0) {
+      try { await videoTrack.applyConstraints({ advanced: [adv] }); } catch {}
+    }
+  }
+
+  async function startCamera() {
+    if (cameraBusy) return;
+    cameraBusy = true;
+    stopCamera();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode,
+          width: { ideal: 960 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, min: 20 }
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      videoTrack = stream.getVideoTracks()[0];
+      running = true;
+      accumBuffer = null;
+      stackedCount = 0;
+
+      document.getElementById('btnStart').classList.add('live-on');
+      document.getElementById('lblStart').textContent = 'STOP';
+      recDot.classList.add('live');
+      statusText.textContent = 'LIVE · 30 FPS';
+
+      requestAnimationFrame(processLoop);
+    } catch (err) {
+      statusText.textContent = 'CAM BLOCKED';
+      hwSupportNote.textContent = 'Camera error (requires HTTPS/localhost): ' + err.message;
+    } finally {
+      cameraBusy = false;
+    }
+  }
+
+  function stopCamera() {
+    running = false;
+    flashOn = false;
+    updateFlashUi();
+    if (stream) {
+      try { stream.getTracks().forEach(t => t.stop()); } catch {}
+      stream = null;
+      videoTrack = null;
+    }
+    try { video.srcObject = null; } catch {}
+    document.getElementById('btnStart').classList.remove('live-on');
+    document.getElementById('lblStart').textContent = 'START';
+    recDot.classList.remove('live');
+    statusText.textContent = 'STANDBY · 0 FPS';
+  }
+
+  function drawHistogram() {
+    if (!showHistogram) return;
+    const w = histCanvas.width;
+    const h = histCanvas.height;
+    histCtx.clearRect(0, 0, w, h);
+
+    let maxVal = 1;
+    for (let i = 0; i < 32; i++) {
+      if (histBins[i] > maxVal) maxVal = histBins[i];
+    }
+
+    const barW = w / 32;
+    histCtx.fillStyle = stealthUi ? 'rgba(255, 85, 85, 0.8)' :
+                        paletteMode === 'green' ? 'rgba(80, 240, 120, 0.78)' :
+                        paletteMode === 'red' ? 'rgba(255, 95, 85, 0.78)' :
+                        'rgba(230, 237, 243, 0.78)';
+
+    for (let i = 0; i < 32; i++) {
+      const barH = Math.max(1, (histBins[i] / maxVal) * (h - 4));
+      histCtx.fillRect(i * barW, h - barH, Math.max(1, barW - 0.6), barH);
+    }
+  }
+
+  function processLoop(now) {
+    if (!running) return;
+
+    try {
+      const dt = now - lastFrameTime;
+      lastFrameTime = now;
+      if (dt > 0 && dt < 1000) {
+        smoothFps = smoothFps * 0.85 + (1000 / dt) * 0.15;
+      }
+
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        const targetW = ultraTurbo ? 320 : 480;
+        const aspect = video.videoHeight / video.videoWidth;
+        const w = targetW;
+        const h = Math.max(120, Math.round(targetW * aspect));
+
+        if (canvas.width !== w || canvas.height !== h || !accumBuffer) {
+          canvas.width = w;
+          canvas.height = h;
+          offCanvas.width = w;
+          offCanvas.height = h;
+          blurSrcCanvas.width = Math.max(20, w >> 3);
+          blurSrcCanvas.height = Math.max(15, h >> 3);
+          blurCanvas.width = w;
+          blurCanvas.height = h;
+
+          accumBuffer = new Float32Array(w * h * 3);
+          lumaFrame = new Uint8Array(w * h);
+          stackedCount = 0;
+        }
+
+        offCtx.save();
+        offCtx.translate(w * 0.5, h * 0.5);
+        offCtx.scale(digitalZoom, digitalZoom);
+        offCtx.drawImage(video, -w * 0.5, -h * 0.5, w, h);
+        offCtx.restore();
+
+        const frame = offCtx.getImageData(0, 0, w, h);
+        const data = frame.data;
+        const data32 = new Uint32Array(data.buffer);
+
+        const cx0 = (w * 0.38) | 0;
+        const cx1 = (w * 0.62) | 0;
+        const cy0 = (h * 0.38) | 0;
+        const cy1 = (h * 0.62) | 0;
+
+        let rawSum = 0, rawCount = 0, spotRawSum = 0, spotCount = 0, brightPixels = 0;
+
+        for (let y = 0; y < h; y += 3) {
+          const rowOff = y * w;
+          for (let x = 0; x < w; x += 3) {
+            const idx = (rowOff + x) << 2;
+            const r = data[idx];
+            const val = redOnly ? r : (0.299 * r + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+            rawSum += val;
+            if (rawCount < sampleBuf.length) sampleBuf[rawCount] = val;
+            rawCount++;
+            if (val > 175) brightPixels++;
+            if (x >= cx0 && x <= cx1 && y >= cy0 && y <= cy1) {
+              spotRawSum += val;
+              spotCount++;
+            }
+          }
+        }
+
+        const avgRaw = rawCount > 0 ? rawSum / rawCount : 0;
+        const spotRaw = spotCount > 0 ? spotRawSum / spotCount : avgRaw;
+        const glareRatio = rawCount > 0 ? brightPixels / rawCount : 0;
+
+        const usedSamples = Math.min(rawCount, sampleBuf.length);
+        const subView = sampleBuf.subarray(0, usedSamples);
+        subView.sort();
+        const p85Raw = usedSamples > 0 ? subView[(usedSamples * 0.85) | 0] : avgRaw;
+
+        const proxThresh = Number(sliders.proxCutoff.value);
+        const proximitySignal = Math.max(spotRaw, p85Raw * 1.1 + glareRatio * 200);
+
+        let rangeLabel = 'FAR';
+        if (proximitySignal >= proxThresh) rangeLabel = 'CLOSE';
+        else if (proximitySignal >= proxThresh * 0.68) rangeLabel = 'MID';
+
+        if (autoFlash && now - lastTorchToggleTime > 500) {
+          if (rangeLabel === 'CLOSE' && flashOn) {
+            lastTorchToggleTime = now;
+            setTorchState(false);
+          } else if (rangeLabel === 'FAR' && avgRaw < 28 && !flashOn) {
+            lastTorchToggleTime = now;
+            setTorchState(true);
+          } else if (p85Raw > 115 && flashOn) {
+            lastTorchToggleTime = now;
+            setTorchState(false);
+          }
+        }
+
+        if (autoLight) {
+          const target = Number(sliders.targetLuma.value);
+          const highlightAnchor = Math.max(8, p85Raw * 0.65 + spotRaw * 0.25 + avgRaw * 0.10);
+          const desiredGain = Math.max(1.0, Math.min(6.0, (target * 1.45) / highlightAnchor));
+          const curGain = Number(sliders.gain.value);
+          sliders.gain.value = (curGain + (desiredGain - curGain) * 0.15).toFixed(2);
+
+          const desiredGamma = avgRaw < 20 ? 2.4 : avgRaw < 50 ? 2.0 : 1.5;
+          const curGamma = Number(sliders.gamma.value);
+          sliders.gamma.value = (curGamma + (desiredGamma - curGamma) * 0.12).toFixed(2);
+
+          sliders.lightSum.value = avgRaw < 24 ? 10 : avgRaw < 55 ? 6 : 3;
+          syncSliderLabels();
+        }
+
+        const maxFrames = Number(sliders.lightSum.value);
+        const baseMotion = Number(sliders.motionReset.value);
+        const effectiveMotion = avgRaw < 18 ? Math.max(baseMotion, 46) : baseMotion;
+
+        const nextStack = Math.min(maxFrames, stackedCount + 1);
+        const blendOld = (nextStack - 1) / nextStack;
+        const blendNew = 1 / nextStack;
+
+        const wallTamer = Number(sliders.wallTamer.value) * 0.01;
+        const invGamma = 1.0 / Number(sliders.gamma.value);
+        const baseGain = Number(sliders.gain.value);
+        const kneeDenom = 165 * (0.4 + wallTamer * 0.8);
+
+        for (let i = 0; i < 256; i++) {
+          const lifted = i + 1.1 * (i / (i + 4.0));
+          let v = Math.pow(lifted * 0.00392157, invGamma) * 255 * baseGain;
+          v = (v * 255) / (v + kneeDenom);
+          toneLUT[i] = v > 255 ? 255 : (v < 0 ? 0 : (v | 0));
+        }
+
+        let localMapData = null;
+        if (localHdr) {
+          blurSrcCtx.drawImage(offCanvas, 0, 0, blurSrcCanvas.width, blurSrcCanvas.height);
+          blurCtx.clearRect(0, 0, w, h);
+          blurCtx.drawImage(blurSrcCanvas, 0, 0, w, h);
+          localMapData = blurCtx.getImageData(0, 0, w, h).data;
+        }
+
+        histBins.fill(0);
+        let spotOutSum = 0, spotOutCount = 0, outSum = 0, outCount = 0;
+        const totalPixels = w * h;
+
+        if (!localHdr && paletteMode !== 'color') {
+          for (let lp = 0; lp < totalPixels; lp++) {
+            const idx = lp << 2;
+            const p = lp * 3;
+            const r = data[idx];
+            const rawVal = redOnly ? r : ((0.299 * r + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) | 0);
+
+            const prev = accumBuffer[p];
+            let acc;
+            if (stackedCount === 0 || Math.abs(rawVal - prev) > effectiveMotion) {
+              acc = rawVal;
+            } else {
+              acc = prev * blendOld + rawVal * blendNew;
+            }
+            accumBuffer[p] = acc;
+
+            const lum = toneLUT[acc | 0];
+            lumaFrame[lp] = lum;
+            histBins[lum >> 3]++;
+
+            const x = lp % w;
+            const y = (lp / w) | 0;
+            if ((x & 1) === 0 && (y & 1) === 0) {
+              outSum += lum;
+              outCount++;
+            }
+            if (y >= cy0 && y <= cy1 && x >= cx0 && x <= cx1) {
+              spotOutSum += lum;
+              spotOutCount++;
+            }
+
+            if (paletteMode === 'mono') {
+              data32[lp] = (255 << 24) | (lum << 16) | (lum << 8) | lum;
+            } else if (paletteMode === 'green') {
+              const rr = (lum * 0.14) | 0;
+              const bb = (lum * 0.18) | 0;
+              data32[lp] = (255 << 24) | (bb << 16) | (lum << 8) | rr;
+            } else {
+              const gb = (lum * 0.07) | 0;
+              data32[lp] = (255 << 24) | (gb << 16) | (gb << 8) | lum;
+            }
+          }
+        } else {
+          for (let lp = 0; lp < totalPixels; lp++) {
+            const idx = lp << 2;
+            const p = lp * 3;
+            const r = data[idx];
+            const g = redOnly ? r : data[idx + 1];
+            const b = redOnly ? r : data[idx + 2];
+
+            const prevR = accumBuffer[p];
+            if (stackedCount === 0 || Math.abs(r - prevR) > effectiveMotion) {
+              accumBuffer[p] = r;
+              accumBuffer[p + 1] = g;
+              accumBuffer[p + 2] = b;
+            } else {
+              accumBuffer[p] = prevR * blendOld + r * blendNew;
+              accumBuffer[p + 1] = accumBuffer[p + 1] * blendOld + g * blendNew;
+              accumBuffer[p + 2] = accumBuffer[p + 2] * blendOld + b * blendNew;
+            }
+
+            let ar = toneLUT[accumBuffer[p] | 0];
+            let ag = redOnly ? ar : toneLUT[accumBuffer[p + 1] | 0];
+            let ab = redOnly ? ar : toneLUT[accumBuffer[p + 2] | 0];
+
+            if (localHdr && localMapData) {
+              const localLum = redOnly ? localMapData[idx] :
+                (0.299 * localMapData[idx] + 0.587 * localMapData[idx + 1] + 0.114 * localMapData[idx + 2]);
+              const darkFactor = localLum < 38 ? (38 - localLum) / 38 : 0;
+              const boost = 1.0 + 1.8 * darkFactor * darkFactor;
+              ar = Math.min(255, (ar * boost) | 0);
+              ag = Math.min(255, (ag * boost) | 0);
+              ab = Math.min(255, (ab * boost) | 0);
+            }
+
+            const lum = redOnly ? ar : ((0.299 * ar + 0.587 * ag + 0.114 * ab) | 0);
+            lumaFrame[lp] = lum;
+            histBins[lum >> 3]++;
+
+            const x = lp % w;
+            const y = (lp / w) | 0;
+            if ((x & 1) === 0 && (y & 1) === 0) {
+              outSum += lum;
+              outCount++;
+            }
+            if (y >= cy0 && y <= cy1 && x >= cx0 && x <= cx1) {
+              spotOutSum += lum;
+              spotOutCount++;
+            }
+
+            if (paletteMode === 'color') {
+              data32[lp] = (255 << 24) | (ab << 16) | (ag << 8) | ar;
+            } else if (paletteMode === 'mono') {
+              data32[lp] = (255 << 24) | (lum << 16) | (lum << 8) | lum;
+            } else if (paletteMode === 'green') {
+              data32[lp] = (255 << 24) | (((lum * 0.18) | 0) << 16) | (lum << 8) | ((lum * 0.14) | 0);
+            } else {
+              const gb = (lum * 0.07) | 0;
+              data32[lp] = (255 << 24) | (gb << 16) | (gb << 8) | lum;
+            }
+          }
+        }
+
+        if (edgeAssist) {
+          for (let y = 1; y < h - 1; y++) {
+            const rowOff = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const lp = rowOff + x;
+              const edge = Math.abs(lumaFrame[lp + 1] - lumaFrame[lp - 1]) +
+                           Math.abs(lumaFrame[lp + w] - lumaFrame[lp - w]);
+              if (edge > 30) {
+                const idx = lp << 2;
+                const boost = edge > 110 ? 110 : edge;
+                if (paletteMode === 'red' || stealthUi) {
+                  data[idx] = Math.min(255, data[idx] + boost);
+                } else {
+                  data[idx + 1] = Math.min(255, data[idx + 1] + boost);
+                }
+              }
+            }
+          }
+        }
+
+        if (scanSweep) {
+          sweepPhase = (sweepPhase + 0.045) % (Math.PI * 2);
+          const sweepY = ((Math.sin(sweepPhase) * 0.5 + 0.5) * (h - 2)) | 0;
+          for (let y = Math.max(0, sweepY - 1); y <= Math.min(h - 1, sweepY + 1); y++) {
+            const rowOff = y * w;
+            for (let x = 0; x < w; x++) {
+              const idx = (rowOff + x) << 2;
+              data[idx] = Math.min(255, data[idx] + 45);
+              if (!stealthUi && paletteMode !== 'red') {
+                data[idx + 1] = Math.min(255, data[idx + 1] + 65);
+                data[idx + 2] = Math.min(255, data[idx + 2] + 45);
+              }
+            }
+          }
+        }
+
+        stackedCount = nextStack;
+        ctx.putImageData(frame, 0, 0);
+
+        if (now - lastHistTime > 120) {
+          lastHistTime = now;
+          drawHistogram();
+        }
+
+        const spotOut = spotOutCount > 0 ? Math.round(spotOutSum / spotOutCount) : 0;
+        const avgOut = outCount > 0 ? Math.round(outSum / outCount) : 0;
+        const effBoost = spotRaw > 1 ? (spotOut / spotRaw).toFixed(1) : baseGain.toFixed(1);
+
+        statusText.textContent = `LIVE · ${Math.round(smoothFps)} FPS`;
+        reticleReadout.textContent = `SPOT ${spotOut} (${effBoost}x)`;
+        hudLine1.textContent = `STACK ${stackedCount}/${maxFrames} · RAW ${Math.round(avgRaw)} -> OUT ${avgOut}`;
+        hudLine2.textContent = `DIST ${rangeLabel} · FLASH ${flashOn ? 'ON' : 'OFF'} · CH: ${redOnly ? 'RED-ONLY' : 'RGB'}`;
+      }
+    } catch (loopErr) {
+      // Catch any unexpected pixel/canvas hiccup so the animation loop never freezes permanently
+    }
+
+    requestAnimationFrame(processLoop);
+  }
+
+  loadSettings();
+  applyAllButtonStates();
+</script>
+</body>
+</html>
