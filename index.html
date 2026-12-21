@@ -545,11 +545,11 @@
     const bAutoL = document.getElementById('btnAutoLight');
     bAutoL.textContent = autoLight ? 'Light: AUTO' : 'Light: Manual';
     bAutoL.classList.toggle('auto-on', autoLight);
-    const chkManualSum = document.getElementById('chkManualSum');
+
     chkManualSum.onchange = () => {
-    manualLightSum = chkManualSum.checked;
-    saveSettings();
-  };
+      manualLightSum = chkManualSum.checked;
+      saveSettings();
+    };
 
 
     const bAutoF = document.getElementById('btnAutoFlash');
